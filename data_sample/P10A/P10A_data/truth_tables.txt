@@ -1,0 +1,27 @@
+# FUNCTION name variables, then one line per input row: bits value
+FUNCTION F a b c
+000 0
+001 0
+010 1
+011 1
+100 1
+101 1
+110 1
+111 0
+FUNCTION G a b c d
+0000 1
+0001 1
+0010 1
+0011 1
+0100 0
+0101 0
+0110 1
+0111 1
+1000 0
+1001 1
+1010 0
+1011 0
+1100 0
+1101 0
+1110 0
+1111 0

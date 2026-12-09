@@ -1,0 +1,8 @@
+# Gates are listed in no particular order.
+INPUTS a b c d
+OUTPUTS f
+g5 = OR b g4
+g4 = NOT g2
+f = AND g6 g5
+g2 = OR a c
+g6 = OR d g2

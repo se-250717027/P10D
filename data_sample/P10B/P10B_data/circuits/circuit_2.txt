@@ -1,0 +1,9 @@
+# Gates are listed in no particular order.
+INPUTS a b c d
+OUTPUTS f
+g6 = XOR g5 c
+g4 = OR g3 c
+g3 = OR g2 b
+f = AND g3 g6
+g5 = XOR a g4
+g2 = OR c d
