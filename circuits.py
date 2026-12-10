@@ -28,12 +28,12 @@ class Circuit:
 def read_circuit(path) -> Circuit:
     """Read 'INPUTS a b c', 'OUTPUTS f', then gate lines 'name = TYPE x [y]' (any order)."""
     
+    lines: list[str] = []
     with open(path) as f:
-        lines = f.read().strip().splitlines()
-        for line in lines:
-            if line.startswith("#"):
-                lines.remove(line)
-            line.strip()
+        for line in f:
+            line = line.split("#", 1)[0].strip()   # drop comments and surrounding spaces
+            if line:                               # skip empty lines
+                lines.append(line)
 
     inputs = lines[0].split()[1:]
     outputs = lines[1].split()[1:]
@@ -84,11 +84,13 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
         if gate_type == "NOT":
             gate_values[name] = 1 - input_values[0]
         elif gate_type == "AND":
-            gate_values[name] = all(input_values)
+            gate_values[name] = int(all(input_values))
         elif gate_type == "OR":
-            gate_values[name] = any(input_values)
+            gate_values[name] = int(any(input_values))
         elif gate_type == "XOR":
             gate_values[name] = sum(input_values) % 2
+        else:
+            raise ValueError(f"unknown gate type {gate_type!r} for gate {name!r}")
 
     return {name: gate_values[name] for name in circuit.outputs}
 
