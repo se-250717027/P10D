@@ -27,7 +27,25 @@ class Circuit:
 
 def read_circuit(path) -> Circuit:
     """Read 'INPUTS a b c', 'OUTPUTS f', then gate lines 'name = TYPE x [y]' (any order)."""
-    raise NotImplementedError("read_circuit")
+    
+    with open(path) as f:
+        lines = f.read().strip().splitlines()
+        for line in lines:
+            if line.startswith("#"):
+                lines.remove(line)
+            line.strip()
+
+    inputs = lines[0].split()[1:]
+    outputs = lines[1].split()[1:]
+    c = Circuit(inputs, outputs)
+
+    for line in lines[2:]:
+        name, rest = line.split("=", 1)
+        name = name.strip()
+        gate_type, *args = rest.split()
+        c.add_gate(name, gate_type, *args)
+    
+    return c
 
 
 def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
@@ -35,7 +53,29 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
 
     The gates may be listed in any order: evaluate them in topological order.
     """
-    raise NotImplementedError("evaluate")
+
+    gate_depth: dict[str, int] = {name: 0 for name in circuit.gates}
+    for name, gate in circuit.gates.items():
+        for input_name in gate[1]:
+            if input_name in circuit.gates:
+                gate_depth[input_name] = max(gate_depth[name], gate_depth[input_name]) + 1
+
+    ordered_gates: list[str] = sorted(circuit.gates, key=lambda name: gate_depth[name], reverse=True)
+
+    gate_values: dict[str, int] = {name: values[name] for name in circuit.inputs}
+    for name in ordered_gates:
+        gate_type, inputs = circuit.gates[name]
+        input_values = [gate_values[input_name] for input_name in inputs]
+        if gate_type == "NOT":
+            gate_values[name] = 1 - input_values[0]
+        elif gate_type == "AND":
+            gate_values[name] = all(input_values)
+        elif gate_type == "OR":
+            gate_values[name] = any(input_values)
+        elif gate_type == "XOR":
+            gate_values[name] = sum(input_values) % 2
+
+    return {name: gate_values[name] for name in circuit.outputs}
 
 
 def truth_table(circuit: Circuit) -> list[tuple[tuple[int, ...], tuple[int, ...]]]:
@@ -46,7 +86,12 @@ def truth_table(circuit: Circuit) -> list[tuple[tuple[int, ...], tuple[int, ...]
 
 def gate_count(circuit: Circuit) -> dict[str, int]:
     """How many gates of each type."""
-    raise NotImplementedError("gate_count")
+
+    Counter = {gate_type: 0 for gate_type in ["AND", "OR", "XOR", "NOT"]}
+    for gate_type, _ in circuit.gates.values():
+        Counter[gate_type] += 1
+        
+    return Counter
 
 
 def half_adder() -> Circuit:
