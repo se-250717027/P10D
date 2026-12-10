@@ -54,13 +54,28 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
     The gates may be listed in any order: evaluate them in topological order.
     """
 
-    gate_depth: dict[str, int] = {name: 0 for name in circuit.gates}
-    for name, gate in circuit.gates.items():
-        for input_name in gate[1]:
+    # Kahn's algorithm: a gate is ready once all of its gate inputs are computed.
+    waiting: dict[str, int] = {}                 # gate -> number of gate inputs not yet ordered
+    users: dict[str, list[str]] = {name: [] for name in circuit.gates}   # gate -> gates fed by it
+    for name, (_, inputs) in circuit.gates.items():
+        waiting[name] = 0
+        for input_name in inputs:
             if input_name in circuit.gates:
-                gate_depth[input_name] = max(gate_depth[name], gate_depth[input_name]) + 1
+                waiting[name] += 1
+                users[input_name].append(name)
 
-    ordered_gates: list[str] = sorted(circuit.gates, key=lambda name: gate_depth[name], reverse=True)
+    ready: list[str] = [name for name in circuit.gates if waiting[name] == 0]
+    ordered_gates: list[str] = []
+    while ready:
+        name = ready.pop()
+        ordered_gates.append(name)
+        for user in users[name]:
+            waiting[user] -= 1
+            if waiting[user] == 0:
+                ready.append(user)
+
+    if len(ordered_gates) != len(circuit.gates):
+        raise ValueError("circuit contains a cycle")
 
     gate_values: dict[str, int] = {name: values[name] for name in circuit.inputs}
     for name in ordered_gates:
