@@ -25,15 +25,22 @@ class Circuit:
         return name
 
 
+def read_lines(path) -> list[str]:
+    """The non-empty lines of a file, without comments ('#' to end of line) and outer spaces."""
+
+    lines: list[str] = []
+    with open(path) as f:
+        for line in f:
+            line = line.split("#", 1)[0].strip()   # drop comments and surrounding spaces
+            if line:                               # skip empty lines
+                lines.append(line)
+    return lines
+
+
 def read_circuit(path) -> Circuit:
     """Read 'INPUTS a b c', 'OUTPUTS f', then gate lines 'name = TYPE x [y]' (any order)."""
-    
-    with open(path) as f:
-        lines = f.read().strip().splitlines()
-        for line in lines:
-            if line.startswith("#"):
-                lines.remove(line)
-            line.strip()
+
+    lines = read_lines(path)
 
     inputs = lines[0].split()[1:]
     outputs = lines[1].split()[1:]
@@ -84,11 +91,13 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
         if gate_type == "NOT":
             gate_values[name] = 1 - input_values[0]
         elif gate_type == "AND":
-            gate_values[name] = (int)(all(input_values))
+            gate_values[name] = int(all(input_values))
         elif gate_type == "OR":
-            gate_values[name] = (int)(any(input_values))
+            gate_values[name] = int(any(input_values))
         elif gate_type == "XOR":
-            gate_values[name] = (int)(sum(input_values) % 2)
+            gate_values[name] = sum(input_values) % 2
+        else:
+            raise ValueError(f"unknown gate type {gate_type!r} for gate {name!r}")
 
     return {name: gate_values[name] for name in circuit.outputs}
 
@@ -194,12 +203,7 @@ def verify_adder(circuit: Circuit, bits: int = 4) -> bool:
 def read_truth_tables(path) -> dict[str, tuple[list[str], dict[str, int]]]:
     """Read truth_tables.txt: function name -> (variables, {"010": 1, ...})."""
 
-    with open(path) as f:
-        lines = f.read().strip().splitlines()
-        for line in lines:
-            if line.startswith("#"):
-                lines.remove(line)
-            line.strip()
+    lines = read_lines(path)
 
     # Function name, variables, then rows of binary values.
     tables: dict[str, tuple[list[str], dict[str, int]]] = {} 
@@ -222,30 +226,44 @@ def sum_of_products(variables: list[str], table: dict[str, int]) -> Circuit:
     """A circuit for the function: the OR of one product term per input row with value 1."""
 
     c = Circuit(inputs=variables, outputs=["f"])
-    product_terms = []
+    rows = sorted(row for row, value in table.items() if value == 1)   # rows that give a product term
 
-    for row, value in table.items(): # row is a string of bits, value is 0 or 1
-        if value == 1:  # we ignore rows where the function output is 0 because they don't contribute to the sum of products
-            term_name = f"term_{row}"
-            inputs_for_term = []
+    if not rows:
+        # The function is always 0: x XOR x = 0 for every x.
+        c.add_gate("f", "XOR", variables[0], variables[0])
+        return c
 
-            for var, bit in zip(variables, row): # for each variable and its corresponding bit in the row
-                if bit == "1":
-                    inputs_for_term.append(var)  # If the bit is 1, we use the variable directly
-                else:
-                    not_var = f"not_{var}_{row}" # Else we create a NOT gate for the variable
+    def chain(gate_type: str, signals: list[str], prefix: str, last: str | None) -> str:
+        """Combine the signals with two-input gates, one after the other:
+        ((s0 op s1) op s2) op ... The last gate gets the name `last` if one is given."""
+        if len(signals) == 1 and last is None:
+            return signals[0]
+        if len(signals) == 1:                       # a single signal must still become gate `last`
+            return c.add_gate(last, gate_type, signals[0], signals[0])   # x AND x = x OR x = x
+        result = signals[0]
+        for k, signal in enumerate(signals[1:], start=1):
+            name = last if (k == len(signals) - 1 and last is not None) else f"{prefix}_{k}"
+            result = c.add_gate(name, gate_type, result, signal)
+        return result
+
+    one_term = len(rows) == 1
+    terms: list[str] = []
+    for row in rows:
+        literals: list[str] = []
+        for var, bit in zip(variables, row):
+            if bit == "1":
+                literals.append(var)                # the variable itself
+            else:
+                not_var = f"not_{var}"              # one shared NOT gate per variable
+                if not_var not in c.gates:
                     c.add_gate(not_var, "NOT", var)
-                    inputs_for_term.append(not_var)
+                literals.append(not_var)
+        # n literals need n - 1 two-input AND gates
+        terms.append(chain("AND", literals, f"term_{row}", "f" if one_term else None))
 
-            # Add the AND gate for this product term because it combines all the inputs for this specific row
-            c.add_gate(term_name, "AND", *inputs_for_term)
-            product_terms.append(term_name)
-
-    if product_terms:
-        c.add_gate("f", "OR", *product_terms)
-    else:
-        # If there are no product terms (function is always 0), we can add a constant 0 output
-        c.add_gate("f", "XOR", variables[0], variables[0])  # This will always be 0
+    if not one_term:
+        # m terms need m - 1 two-input OR gates
+        chain("OR", terms, "or", "f")
 
     return c
 
