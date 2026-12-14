@@ -25,15 +25,22 @@ class Circuit:
         return name
 
 
-def read_circuit(path) -> Circuit:
-    """Read 'INPUTS a b c', 'OUTPUTS f', then gate lines 'name = TYPE x [y]' (any order)."""
-    
+def read_lines(path) -> list[str]:
+    """The non-empty lines of a file, without comments ('#' to end of line) and outer spaces."""
+
     lines: list[str] = []
     with open(path) as f:
         for line in f:
             line = line.split("#", 1)[0].strip()   # drop comments and surrounding spaces
             if line:                               # skip empty lines
                 lines.append(line)
+    return lines
+
+
+def read_circuit(path) -> Circuit:
+    """Read 'INPUTS a b c', 'OUTPUTS f', then gate lines 'name = TYPE x [y]' (any order)."""
+
+    lines = read_lines(path)
 
     inputs = lines[0].split()[1:]
     outputs = lines[1].split()[1:]
@@ -98,7 +105,19 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
 def truth_table(circuit: Circuit) -> list[tuple[tuple[int, ...], tuple[int, ...]]]:
     """All 2^n rows as (input bits, output bits), inputs in the order of circuit.inputs,
     rows in the order 00..0, 00..1, ..., 11..1."""
-    raise NotImplementedError("truth_table")
+
+    length = len(circuit.inputs)
+    table: list[tuple[tuple[int, ...], tuple[int, ...]]] = []
+
+    for i in range(2**length):
+        input_bits = tuple((i >> (length - 1 - j)) & 1 for j in range(length))  # inputs in circuit.inputs order
+        values = dict(zip(circuit.inputs, input_bits))          # input name -> value
+
+        output_values = evaluate(circuit, values)
+        output_bits = tuple(output_values[name] for name in circuit.outputs)
+        table.append((input_bits, output_bits))
+
+    return table
 
 
 def gate_count(circuit: Circuit) -> dict[str, int]:
@@ -113,33 +132,140 @@ def gate_count(circuit: Circuit) -> dict[str, int]:
 
 def half_adder() -> Circuit:
     """Inputs x, y; outputs s = x XOR y, c = x AND y."""
-    raise NotImplementedError("half_adder")
+
+    c = Circuit(inputs=["x", "y"], outputs=["s", "c"])
+    c.add_gate("s", "XOR", "x", "y")
+    c.add_gate("c", "AND", "x", "y")
+    return c
 
 
 def full_adder() -> Circuit:
     """Inputs x, y, cin; outputs s = x XOR y XOR cin, cout = x·y + cin·(x XOR y)."""
-    raise NotImplementedError("full_adder")
+
+    c = Circuit(inputs=["x", "y", "cin"], outputs=["s", "cout"])
+    c.add_gate("x_AND_y", "AND", "x", "y")
+    c.add_gate("x_XOR_y", "XOR", "x", "y")
+    c.add_gate("cin_AND_x_XOR_y", "AND", "cin", "x_XOR_y")
+    c.add_gate("s", "XOR", "cin", "x_XOR_y")
+    c.add_gate("cout", "OR", "x_AND_y", "cin_AND_x_XOR_y")
+    return c
 
 
 def ripple_carry_adder(bits: int = 4) -> Circuit:
     """Inputs x0..x3, y0..y3 (bit 0 is the least significant) and cin;
     outputs s0..s3 and cout. Chain full adders."""
-    raise NotImplementedError("ripple_carry_adder")
+
+    inputs = [f"x{i}" for i in range(bits)] + [f"y{i}" for i in range(bits)] + ["cin"]
+    outputs = [f"s{i}" for i in range(bits)] + ["cout"]
+
+    c = Circuit(inputs=inputs, outputs=outputs)
+    for i in range(bits):
+        x = f"x{i}"
+        y = f"y{i}"
+        cin = "cin" if i == 0 else f"cout_{i-1}"        # the carry from the previous bit
+        s = f"s{i}"
+        cout = "cout" if i == bits - 1 else f"cout_{i}" # the carry to the next bit
+
+        c.add_gate(f"x_AND_y_{i}", "AND", x, y)
+        c.add_gate(f"x_XOR_y_{i}", "XOR", x, y)
+        c.add_gate(f"cin_AND_x_XOR_y_{i}", "AND", cin, f"x_XOR_y_{i}")
+        c.add_gate(s, "XOR", cin, f"x_XOR_y_{i}")
+        c.add_gate(cout, "OR", f"x_AND_y_{i}", f"cin_AND_x_XOR_y_{i}")
+    
+    return c
 
 
 def verify_adder(circuit: Circuit, bits: int = 4) -> bool:
     """Compare with integer addition for all 2^(2*bits + 1) inputs."""
-    raise NotImplementedError("verify_adder")
+    
+    for x in range(2**bits):
+        for y in range(2**bits):
+            for cin in (0, 1):
+                x_bits = [(x >> k) & 1 for k in range(bits)]
+                y_bits = [(y >> k) & 1 for k in range(bits)]
+                inputs = {f"x{k}": x_bits[k] for k in range(bits)}
+                inputs.update({f"y{k}": y_bits[k] for k in range(bits)})
+                inputs["cin"] = cin
+
+                outputs = evaluate(circuit, inputs)
+                s_bits = [outputs[f"s{k}"] for k in range(bits)]
+                cout = outputs["cout"]
+
+                sum_int = x + y + cin
+                expected_s_bits = [(sum_int >> k) & 1 for k in range(bits)]
+                expected_cout = (sum_int >> bits) & 1
+
+                if s_bits != expected_s_bits or cout != expected_cout:
+                    return False
+    return True
 
 
 def read_truth_tables(path) -> dict[str, tuple[list[str], dict[str, int]]]:
     """Read truth_tables.txt: function name -> (variables, {"010": 1, ...})."""
-    raise NotImplementedError("read_truth_tables")
+
+    lines = read_lines(path)
+
+    # Function name, variables, then rows of binary values.
+    tables: dict[str, tuple[list[str], dict[str, int]]] = {} 
+    current_function = None
+
+    for line in lines:
+        if line.startswith("FUNCTION"):
+            _, name, *variables = line.split()
+            tables[name] = (variables, {})
+            current_function = name
+
+        elif current_function is not None:
+            row, value = line.split()
+            tables[current_function][1][row] = int(value)
+
+    return tables
 
 
 def sum_of_products(variables: list[str], table: dict[str, int]) -> Circuit:
     """A circuit for the function: the OR of one product term per input row with value 1."""
-    raise NotImplementedError("sum_of_products")
+
+    c = Circuit(inputs=variables, outputs=["f"])
+    rows = sorted(row for row, value in table.items() if value == 1)   # rows that give a product term
+
+    if not rows:
+        # The function is always 0: x XOR x = 0 for every x.
+        c.add_gate("f", "XOR", variables[0], variables[0])
+        return c
+
+    def chain(gate_type: str, signals: list[str], prefix: str, last: str | None) -> str:
+        """Combine the signals with two-input gates, one after the other:
+        ((s0 op s1) op s2) op ... The last gate gets the name `last` if one is given."""
+        if len(signals) == 1 and last is None:
+            return signals[0]
+        if len(signals) == 1:                       # a single signal must still become gate `last`
+            return c.add_gate(last, gate_type, signals[0], signals[0])   # x AND x = x OR x = x
+        result = signals[0]
+        for k, signal in enumerate(signals[1:], start=1):
+            name = last if (k == len(signals) - 1 and last is not None) else f"{prefix}_{k}"
+            result = c.add_gate(name, gate_type, result, signal)
+        return result
+
+    one_term = len(rows) == 1
+    terms: list[str] = []
+    for row in rows:
+        literals: list[str] = []
+        for var, bit in zip(variables, row):
+            if bit == "1":
+                literals.append(var)                # the variable itself
+            else:
+                not_var = f"not_{var}"              # one shared NOT gate per variable
+                if not_var not in c.gates:
+                    c.add_gate(not_var, "NOT", var)
+                literals.append(not_var)
+        # n literals need n - 1 two-input AND gates
+        terms.append(chain("AND", literals, f"term_{row}", "f" if one_term else None))
+
+    if not one_term:
+        # m terms need m - 1 two-input OR gates
+        chain("OR", terms, "or", "f")
+
+    return c
 
 
 # --- extensions (optional) ------------------------------------------------------
