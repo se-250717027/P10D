@@ -225,7 +225,7 @@ def sum_of_products(variables: list[str], table: dict[str, int]) -> Circuit:
     product_terms = []
 
     for row, value in table.items(): # row is a string of bits, value is 0 or 1
-        if value == 1:
+        if value == 1:  # we ignore rows where the function output is 0 because they don't contribute to the sum of products
             term_name = f"term_{row}"
             inputs_for_term = []
 
