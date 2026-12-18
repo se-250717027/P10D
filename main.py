@@ -18,6 +18,12 @@ def task(title, fn, *args):
         print(f"[TODO] not implemented yet: {e}")
 
 
+def data_folders(root: Path) -> list[Path]:
+    """The folders that hold circuits/ and truth_tables.txt: root itself, or else the folders
+    inside it (data_sample has one for each sample team)."""
+    return sorted(f.parent for f in root.rglob("truth_tables.txt") if (f.parent / "circuits").is_dir())
+
+
 def print_table(circuit):
     print(" ".join(circuit.inputs), "|", " ".join(circuit.outputs))
     for ins, outs in cc.truth_table(circuit):
@@ -31,7 +37,7 @@ def given_circuits(data: Path):
         print_table(c)
 
 
-def adders(_data: Path):
+def adders():
     print("half adder:")
     print_table(cc.half_adder())
     print("\nfull adder:")
@@ -48,8 +54,8 @@ def sop(data: Path):
         print(f"{name}: sum-of-products circuit with {len(c.gates)} gates {cc.gate_count(c)}, correct: {ok}")
 
 
-def theory(data: Path):
-    circuits = [cc.read_circuit(f) for f in sorted((data / "circuits").glob("*.txt"))]
+def theory(folders: list[Path]):
+    circuits = [cc.read_circuit(f) for data in folders for f in sorted((data / "circuits").glob("*.txt"))]
     circuits += [cc.half_adder(), cc.full_adder(), cc.ripple_carry_adder(4)]
     ok = all(cc.rows_match_theory(c) for c in circuits)
     print(f"n inputs give 2^n rows, for all {len(circuits)} circuits: {ok}")
@@ -72,7 +78,7 @@ def extensions(data: Path):
     print(f"4-bit adder: depth {cc.depth(rca)}, NAND-only version correct: {cc.verify_adder(cc.to_nand_only(rca), 4)}")
 
 
-def plots(_data: Path, out: Path = Path("results")):
+def plots(out: Path = Path("results")):
     import matplotlib
     matplotlib.use("Agg")                       # write files, no window
     import matplotlib.pyplot as plt
@@ -121,13 +127,18 @@ def plots(_data: Path, out: Path = Path("results")):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--data", default="data_sample", help="data folder (default: data_sample)")
-    data = Path(ap.parse_args().data)
-    task("Truth tables of the given circuits", given_circuits, data)
-    task("Half adder, full adder and 4-bit adder", adders, data)
-    task("Sum-of-products circuits for your functions", sop, data)
-    task("Theory checks", theory, data)
-    task("Extensions: depth and NAND-only circuits", extensions, data)
-    task("Plots", plots, data)
+    root = Path(ap.parse_args().data)
+    folders = data_folders(root)
+    if not folders:
+        ap.error(f"no folder with circuits/ and truth_tables.txt found in {root}")
+
+    for data in folders:
+        task(f"Truth tables of the given circuits ({data.name})", given_circuits, data)
+        task(f"Sum-of-products circuits for your functions ({data.name})", sop, data)
+        task(f"Extensions: depth and NAND-only circuits ({data.name})", extensions, data)
+    task("Half adder, full adder and 4-bit adder", adders)
+    task("Theory checks", theory, folders)
+    task("Plots", plots)
 
 
 if __name__ == "__main__":
