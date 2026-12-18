@@ -55,13 +55,13 @@ def read_circuit(path) -> Circuit:
     return c
 
 
-def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
-    """The value of every output for the given input values (0 or 1).
+def topological_order(circuit: Circuit) -> list[str]:
+    """The gate names in an order where every gate comes after the gates that feed it.
 
-    The gates may be listed in any order: evaluate them in topological order.
+    Kahn's algorithm: a gate is ready once all of its gate inputs are ordered.
+    Raises ValueError for an undefined signal or a cycle.
     """
 
-    # Kahn's algorithm: a gate is ready once all of its gate inputs are computed.
     waiting: dict[str, int] = {}                 # gate -> number of gate inputs not yet ordered
     users: dict[str, list[str]] = {name: [] for name in circuit.gates}   # gate -> gates fed by it
     for name, (_, inputs) in circuit.gates.items():
@@ -70,6 +70,8 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
             if input_name in circuit.gates:
                 waiting[name] += 1
                 users[input_name].append(name)
+            elif input_name not in circuit.inputs:
+                raise ValueError(f"gate {name!r} uses undefined signal {input_name!r}")
 
     ready: list[str] = [name for name in circuit.gates if waiting[name] == 0]
     ordered_gates: list[str] = []
@@ -83,9 +85,17 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
 
     if len(ordered_gates) != len(circuit.gates):
         raise ValueError("circuit contains a cycle")
+    return ordered_gates
+
+
+def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
+    """The value of every output for the given input values (0 or 1).
+
+    The gates may be listed in any order: evaluate them in topological order.
+    """
 
     gate_values: dict[str, int] = {name: values[name] for name in circuit.inputs}
-    for name in ordered_gates:
+    for name in topological_order(circuit):
         gate_type, inputs = circuit.gates[name]
         input_values = [gate_values[input_name] for input_name in inputs]
         if gate_type == "NOT":
@@ -96,6 +106,8 @@ def evaluate(circuit: Circuit, values: dict[str, int]) -> dict[str, int]:
             gate_values[name] = int(any(input_values))
         elif gate_type == "XOR":
             gate_values[name] = sum(input_values) % 2
+        elif gate_type == "NAND":                  # used by the NAND-only extension
+            gate_values[name] = 1 - int(all(input_values))
         else:
             raise ValueError(f"unknown gate type {gate_type!r} for gate {name!r}")
 
@@ -123,11 +135,11 @@ def truth_table(circuit: Circuit) -> list[tuple[tuple[int, ...], tuple[int, ...]
 def gate_count(circuit: Circuit) -> dict[str, int]:
     """How many gates of each type."""
 
-    Counter = {gate_type: 0 for gate_type in ["AND", "OR", "XOR", "NOT"]}
+    counter = {gate_type: 0 for gate_type in ["AND", "OR", "XOR", "NOT"]}
     for gate_type, _ in circuit.gates.values():
-        Counter[gate_type] += 1
-        
-    return Counter
+        counter[gate_type] = counter.get(gate_type, 0) + 1   # other types (NAND) are added when used
+
+    return counter
 
 
 def half_adder() -> Circuit:
@@ -268,13 +280,110 @@ def sum_of_products(variables: list[str], table: dict[str, int]) -> Circuit:
     return c
 
 
+# --- theory checks --------------------------------------------------------------
+
+def rows_match_theory(circuit: Circuit) -> bool:
+    """n inputs give 2^n rows in the truth table."""
+    return len(truth_table(circuit)) == 2 ** len(circuit.inputs)
+
+
+def all_boolean_functions(n: int) -> list[dict[str, int]]:
+    """Every Boolean function of n variables as a truth table {"01": 1, ...}.
+    Function number k has value bit r of k on row r, so there are 2^(2^n) of them."""
+
+    rows = [format(r, f"0{n}b") for r in range(2 ** n)]
+    return [{row: (k >> r) & 1 for r, row in enumerate(rows)} for k in range(2 ** (2 ** n))]
+
+
+def count_distinct_functions(n: int) -> int:
+    """Build a sum-of-products circuit for every function of n variables and
+    count how many different truth tables the circuits have (theory: 2^(2^n))."""
+
+    variables = [f"x{i}" for i in range(n)]
+    tables = set()
+    for table in all_boolean_functions(n):
+        circuit = sum_of_products(variables, table)
+        tables.add(tuple(outs for _, outs in truth_table(circuit)))
+    return len(tables)
+
+
+def de_morgan_holds() -> tuple[bool, bool]:
+    """Check NOT(x AND y) = NOT x OR NOT y and NOT(x OR y) = NOT x AND NOT y
+    by comparing the truth tables of the two sides."""
+
+    def circuit(build) -> Circuit:
+        c = Circuit(inputs=["x", "y"], outputs=["f"])
+        build(c)
+        return c
+
+    def not_and(c):                     # NOT(x AND y)
+        c.add_gate("t", "AND", "x", "y")
+        c.add_gate("f", "NOT", "t")
+
+    def or_of_nots(c):                  # (NOT x) OR (NOT y)
+        c.add_gate("nx", "NOT", "x")
+        c.add_gate("ny", "NOT", "y")
+        c.add_gate("f", "OR", "nx", "ny")
+
+    def not_or(c):                      # NOT(x OR y)
+        c.add_gate("t", "OR", "x", "y")
+        c.add_gate("f", "NOT", "t")
+
+    def and_of_nots(c):                 # (NOT x) AND (NOT y)
+        c.add_gate("nx", "NOT", "x")
+        c.add_gate("ny", "NOT", "y")
+        c.add_gate("f", "AND", "nx", "ny")
+
+    first = truth_table(circuit(not_and)) == truth_table(circuit(or_of_nots))
+    second = truth_table(circuit(not_or)) == truth_table(circuit(and_of_nots))
+    return first, second
+
+
 # --- extensions (optional) ------------------------------------------------------
 
 def to_nand_only(circuit: Circuit) -> Circuit:
-    """(b) An equivalent circuit that uses only NAND gates."""
-    raise NotImplementedError("to_nand_only")
+    """(b) An equivalent circuit that uses only NAND gates.
+
+    Each gate is replaced by NAND gates; the last one keeps the gate's name, so the
+    gates that use it and the outputs need no change.
+        NOT x   = x NAND x                                  (1 gate)
+        x AND y = (x NAND y) NAND (x NAND y)                (2 gates)
+        x OR y  = (x NAND x) NAND (y NAND y)                (3 gates)
+        x XOR y = (x NAND t) NAND (y NAND t), t = x NAND y  (4 gates)
+    """
+
+    c = Circuit(inputs=list(circuit.inputs), outputs=list(circuit.outputs))
+    for name, (gate_type, inputs) in circuit.gates.items():
+        if gate_type == "NOT":
+            (x,) = inputs
+            c.add_gate(name, "NAND", x, x)
+        elif gate_type == "NAND":
+            c.add_gate(name, "NAND", *inputs)
+        elif gate_type == "AND":
+            x, y = inputs
+            t = c.add_gate(f"{name}_nand1", "NAND", x, y)
+            c.add_gate(name, "NAND", t, t)
+        elif gate_type == "OR":
+            x, y = inputs
+            nx = c.add_gate(f"{name}_nand1", "NAND", x, x)
+            ny = c.add_gate(f"{name}_nand2", "NAND", y, y)
+            c.add_gate(name, "NAND", nx, ny)
+        elif gate_type == "XOR":
+            x, y = inputs
+            t = c.add_gate(f"{name}_nand1", "NAND", x, y)
+            u = c.add_gate(f"{name}_nand2", "NAND", x, t)
+            v = c.add_gate(f"{name}_nand3", "NAND", y, t)
+            c.add_gate(name, "NAND", u, v)
+        else:
+            raise ValueError(f"unknown gate type {gate_type!r} for gate {name!r}")
+    return c
 
 
 def depth(circuit: Circuit) -> int:
     """(c) The number of gates on the longest path from an input to an output."""
-    raise NotImplementedError("depth")
+
+    gate_depth: dict[str, int] = {name: 0 for name in circuit.inputs}   # inputs: no gates yet
+    for name in topological_order(circuit):        # inputs of a gate are done before the gate
+        _, inputs = circuit.gates[name]
+        gate_depth[name] = 1 + max(gate_depth[input_name] for input_name in inputs)
+    return max((gate_depth[name] for name in circuit.outputs), default=0)
