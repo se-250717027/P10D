@@ -1,42 +1,122 @@
-# P10 · Logic Circuit Simulator ★★★
+# P10 · Logic Circuit Simulator
 
-Starter code for the mini project *Discrete Mathematics in Code*. The full task description, rules and grading are in the project document; this README only explains the starter.
+A Python implementation of the P10 mini-project for *Discrete Mathematics in Code*. The program reads combinational logic circuits from text files, evaluates gates in topological order, verifies half/full/ripple-carry adders, builds sum-of-products circuits, checks Boolean theory results, and performs the NAND-only extension.
 
-## Quick start
+## Requirements
 
-```bash
-python main.py --data data_sample     # runs every core task; unfinished ones print [TODO]
-python -m pytest                      # runs the tests
+- Python 3.11 or newer
+- `pytest`
+- `matplotlib`
+
+Install the dependencies from the project directory:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
 ```
 
-When your team's data is published, copy it into a folder `data/` and run `python main.py --data data`. All results in your report must come from your own data.
+## Run the project
 
-## Files
+Run all tasks on the supplied team data:
 
-| File | What it is |
-| --- | --- |
-| `main.py` | Runs all core tasks on a data folder. Extend it as you go. |
-| `circuits.py` | The `Circuit` class is **provided**. **You write:** reading, evaluation in topological order, truth tables, adders, sum of products, extensions. |
-| `tests/test_circuits.py` | First tests; add your own. |
-| `data_sample/` | Sample data in the same format as your team's data. |
-| `docs/` | Templates: design document, report outline, AI use declaration, contribution form. |
+```powershell
+python main.py --data data
+```
+
+Run the sample datasets:
+
+```powershell
+python main.py --data data_sample
+```
+
+The program prints the truth tables and gate counts, verifies the adders and theory checks, runs the NAND-only extension, and creates two plots in `results/`:
+
+- `results/sop_gates.png`
+- `results/adder_size_depth.png`
+
+Run the tests:
+
+```powershell
+python -m pytest
+```
 
 ## Data format
 
-- `circuits/circuit_*.txt`: `INPUTS a b c`, `OUTPUTS f`, then one gate per line as `name = TYPE input1 [input2]` with TYPE in AND, OR, XOR (two inputs) and NOT (one input). **Gates are listed in no particular order.**
-- `truth_tables.txt`: your functions F (3 variables) and G (4 variables): a line `FUNCTION name variables`, then one line per input row, `bits value`.
+Circuit files are stored in `circuits/circuit_*.txt` and use this format:
 
-## Core tasks → functions
+```text
+INPUTS a b c
+OUTPUTS f
+g1 = AND a b
+f = XOR g1 c
+```
 
-1. Read circuits, evaluate them and print their truth tables → `read_circuit`, `evaluate`, `truth_table`
-2. Half adder, full adder and 4-bit ripple-carry adder from AND, OR, NOT and XOR → `half_adder`, `full_adder`, `ripple_carry_adder`
-3. Verify the 4-bit adder against integer addition for all 2⁹ inputs → `verify_adder`
-4. A sum-of-products circuit from a truth table, with its gate count → `read_truth_tables`, `sum_of_products`, `gate_count`
+Gate lines may be in any order. Supported gate types are `AND`, `OR`, `XOR`, and `NOT`.
 
-**Theory to check:** n inputs give 2ⁿ rows; there are 2^(2ⁿ) Boolean functions of n variables (enumerate the 16 for n = 2); De Morgan's laws hold for gates.
+Truth-table files use:
 
-## Rules (short version)
+```text
+FUNCTION F a b c
+000 1
+001 0
+...
+```
 
-- Python 3.11+, standard library and matplotlib only.
-- Every team member must be able to explain every line. Declare AI use in `docs/ai_use_declaration.md`.
-- The final zip contains the code, tests, this README (rewritten for your solution), the report, the AI declaration and one contribution form per member.
+For this project, `data/truth_tables.txt` contains functions `F` and `G`, and `data/circuits/` contains three supplied circuit files.
+
+## Features
+
+### Core tasks
+
+1. Reads and evaluates circuits using Kahn's topological sorting algorithm.
+2. Prints complete truth tables and gate counts.
+3. Constructs:
+   - a half adder,
+   - a full adder,
+   - a configurable ripple-carry adder.
+4. Verifies the 4-bit ripple-carry adder exhaustively over all $2^9=512$ combinations of two 4-bit inputs and an input carry.
+5. Builds sum-of-products circuits from supplied truth tables and reports their gate counts.
+
+### Theory checks
+
+The program verifies that:
+
+- an $n$-input circuit has $2^n$ truth-table rows;
+- a two-variable Boolean function system contains 16 distinct functions;
+- both De Morgan identities hold;
+- the generated sum-of-products circuits reproduce their truth tables.
+
+### Optional NAND extension
+
+The implementation also converts circuits to NAND-only circuits, compares their truth tables with the originals, and calculates circuit depth.
+
+## Experiments and plots
+
+`main.py` creates two matplotlib plots:
+
+1. `sop_gates.png`: sum-of-products gate counts for all 256 three-variable Boolean functions, compared with a theoretical upper bound.
+2. `adder_size_depth.png`: gate count and circuit depth of ripple-carry adders from 1 to 8 bits.
+
+## Project structure
+
+| Path | Purpose |
+| --- | --- |
+| `main.py` | Command-line entry point and task runners |
+| `circuits.py` | Circuit model, parser, evaluator, adders, theory checks, and extensions |
+| `tests/test_circuits.py` | Unit and theory tests |
+| `data/` | Supplied team data |
+| `data_sample/` | Example datasets |
+| `docs/` | Design document and submission forms |
+| `results/` | Generated PNG plots |
+| `requirements.txt` | Python dependencies |
+
+## Tests
+
+The test suite covers circuit parsing, comments and blank lines, topological evaluation, cycles and undefined signals, truth-table ordering, adders, sum-of-products construction, gate counts, Boolean theory, circuit depth, and NAND-only equivalence.
+
+Run it with:
+
+```powershell
+python -m pytest
+```

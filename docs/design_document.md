@@ -74,9 +74,11 @@ Our program simulates combinational logic circuits built from `AND`, `OR`, `XOR`
 
 ## 6. Work split and plan
 
-| Task | Owner | Target |
+| Task | Owner | Target and status |
 | :--- | :--- | :--- |
-| Core function implementations | Sadık Yakut | End of week 12 |
-| Theory checks ($2^n$ rows, 16 functions, De Morgan) and tests | [owner] | Start of week 13 |
-| Run on team data in `data/`, plot, extensions if time allows | [owner] | Week 13 |
-| Report, README rewrite, AI use declaration | All members | Week 13 |
+| Initial project setup and circuit reading/evaluation support | Sadık Yakut | Completed by week 12; extended by Seda with topological-evaluation fixes and comment handling |
+| Adders, truth-table reading, and sum-of-products implementation | Sadık Yakut | Completed by week 12 |
+| Theory checks ($2^n$ rows, 16 functions, De Morgan), tests, plots, and circuit data-folder handling | Seda Nur Yeşilvan | Completed in week 13 |
+| NAND-only conversion and circuit-depth extension | Seda Nur Yeşilvan | Completed in week 13 |
+| Team-data runs and verification | Seda Nur Yeşilvan and Sadık Yakut | In progress: the implementation runs successfully on `data/` |
+| Report, README rewrite, AI use declaration | Seda Nur Yeşilvan and Sadık Yakut | Final submission work |
